@@ -58,11 +58,34 @@ const OBJ_MENSUELS = {
     '2026-11': { ca: 17784, rdv: 12, deals: 5 },   // plan : 4,68
     '2026-12': { ca:  8892, rdv:  6, deals: 2 },   // plan : 2,34
   },
-  Jenny: {                                     // objectif annuel 90 000 €
-    '2026-09': { ca: 20000, rdv: 16, deals: 5 },
-    '2026-10': { ca: 16000, rdv: 13, deals: 4 },
-    '2026-11': { ca: 22000, rdv: 15, deals: 3 },
-    '2026-12': { ca: 15000, rdv: 10, deals: 3 },
+  // Jenny a pris son poste en mai 2026, pour un objectif annuel de 90 000 €.
+  // Les douze mois sont listés explicitement : sans ça, les mois absents
+  // retombaient sur son objectif par défaut de 15 000 € et la jauge annuelle
+  // affichait 193 000 € au lieu de 90 000 €. C'est ce qui faussait son taux
+  // d'atteinte — en YTD novembre elle était comparée à 178 000 €.
+  //
+  // Janvier à avril à zéro : elle n'était pas encore là. Vérifié dans Airtable,
+  // son premier deal gagné est daté du 21/05/2026, rien avant.
+  // Août à zéro sur les trois jauges, comme pour l'équipe.
+  // Mai à juillet à son objectif courant de 15 000 €, soit 45 000 €.
+  // Septembre à décembre : les 45 000 € restants, répartis au prorata du plan
+  // de rentrée (20/16/22/15) pour en garder la forme. Les cibles de RDV et de
+  // ventes du plan sont inchangées : ce sont des objectifs d'activité, ils ne
+  // suivent pas mécaniquement le CA.
+  //   45 000 (mai-juil) + 0 (août) + 45 000 (sept-déc) = 90 000 €
+  Jenny: {
+    '2026-01': { ca:     0, rdv:  0, deals: 0 },
+    '2026-02': { ca:     0, rdv:  0, deals: 0 },
+    '2026-03': { ca:     0, rdv:  0, deals: 0 },
+    '2026-04': { ca:     0, rdv:  0, deals: 0 },
+    '2026-05': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-06': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-07': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-08': { ca:     0, rdv:  0, deals: 0 },
+    '2026-09': { ca: 12330, rdv: 16, deals: 5 },
+    '2026-10': { ca:  9860, rdv: 13, deals: 4 },
+    '2026-11': { ca: 13560, rdv: 15, deals: 3 },
+    '2026-12': { ca:  9250, rdv: 10, deals: 3 },
   },
 };
 
