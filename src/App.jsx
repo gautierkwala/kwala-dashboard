@@ -52,11 +52,33 @@ const OBJ_MENSUELS = {
     '2026-03': { ca: 15000, rdv: 10, deals: 4 },
     '2026-08': { ca:     0, rdv:  0, deals: 0 },
   },
-  Mathilde: {                                  // objectif annuel 107 300 €
-    '2026-09': { ca: 14820, rdv: 10, deals: 4 },   // plan : 3,9 ventes
-    '2026-10': { ca: 17784, rdv: 12, deals: 5 },   // plan : 4,68
-    '2026-11': { ca: 17784, rdv: 12, deals: 5 },   // plan : 4,68
-    '2026-12': { ca:  8892, rdv:  6, deals: 2 },   // plan : 2,34
+  // Mathilde : objectif annuel 2026 de 150 000 € de signé.
+  // Les douze mois sont listés explicitement. Sans ça, les mois absents
+  // retombaient sur son objectif par défaut de 15 000 € et l'annuel valait
+  // 179 280 € — le commentaire précédent annonçait 107 300 €, ce qui ne
+  // correspondait ni au calcul ni à l'objectif réel.
+  //
+  // Janvier à mars à 10 000 €, le reste à 15 000 €, août à zéro comme pour
+  // l'équipe et pour Jenny.
+  //   3 × 10 000  +  8 × 15 000  +  août 0  =  150 000 €
+  //
+  // RDV et ventes suivent le CA au prorata sur le premier trimestre (deux
+  // tiers de 15 000 €, soit 7 RDV et 3 ventes), pour que les trois jauges
+  // racontent la même histoire. Cela remplace la forme du plan de rentrée
+  // sur septembre-décembre (14 820 / 17 784 / 17 784 / 8 892).
+  Mathilde: {
+    '2026-01': { ca: 10000, rdv:  7, deals: 3 },
+    '2026-02': { ca: 10000, rdv:  7, deals: 3 },
+    '2026-03': { ca: 10000, rdv:  7, deals: 3 },
+    '2026-04': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-05': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-06': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-07': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-08': { ca:     0, rdv:  0, deals: 0 },
+    '2026-09': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-10': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-11': { ca: 15000, rdv: 10, deals: 4 },
+    '2026-12': { ca: 15000, rdv: 10, deals: 4 },
   },
   // Jenny a pris son poste en mai 2026, pour un objectif annuel de 90 000 €.
   // Les douze mois sont listés explicitement : sans ça, les mois absents
