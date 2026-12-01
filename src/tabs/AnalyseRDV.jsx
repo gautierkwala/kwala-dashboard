@@ -178,7 +178,9 @@ export default function AnalyseRDV({ data, coach, year }) {
       </section>
 
       {/* ── Qui prend, qui réalise ────────────────────────────────────── */}
-      <div className="g2">
+      {/* Pleine largeur : à deux colonnes, la matrice perdait sa dernière
+          colonne de coach et son total passait hors cadre. */}
+      <div className="stack">
         <section className="card tight">
           <div className="card-hdr">
             <h2 className="h2">Qui prend, qui réalise</h2>
