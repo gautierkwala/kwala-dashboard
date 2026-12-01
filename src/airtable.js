@@ -40,20 +40,20 @@ export function parseAmount(v) {
 }
 
 // Airtable renvoie des dates ISO (YYYY-MM-DD).
-function parseDate(iso) {
+export function parseDate(iso) {
   if (!iso) return null;
   const m = String(iso).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return null;
   return { year: +m[1], month: +m[2] - 1, day: +m[3] };
 }
 
-function toJSDate(iso) {
+export function toJSDate(iso) {
   const d = parseDate(iso);
   return d ? new Date(d.year, d.month, d.day) : null;
 }
 
 // Format d'affichage attendu par les tableaux (et par leur tri) : JJ/MM/AAAA
-function fmtDateFR(iso) {
+export function fmtDateFR(iso) {
   const d = parseDate(iso);
   if (!d) return '';
   return `${String(d.day).padStart(2, '0')}/${String(d.month + 1).padStart(2, '0')}/${d.year}`;
@@ -314,6 +314,10 @@ export async function fetchRDVData(periodeKey, precPeriodeKey) {
     result._origines           = originesMap;
     result._offres             = offresMap;
     result._pipeTotal          = pipeTotal;
+    // Les lignes brutes, telles que /api/opportunites les renvoie. Les onglets
+    // Production, Formations et Analyse RDV calculent leurs propres agrégats
+    // dessus, sans toucher à ceux du Commercial.
+    result._rows               = rows;
     result._prec               = precPeriodeKey ? prec : null;
 
     return result;

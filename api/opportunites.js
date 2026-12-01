@@ -34,6 +34,11 @@ const F = {
   // il retombe sur Date de début + 6 mois quand la date n'a pas été saisie,
   // sans quoi l'alerte « fins d'accompagnement » rate tous les deals récents.
   dateFin:    'fldCawyH25gr9sqYE', // Fin d'accompagnement (formule)
+  // Ajouts pour les onglets Production, Formations et Analyse RDV. Lecture
+  // seule, comme le reste : aucun champ n'est créé ni modifié dans Airtable.
+  datePrise:  'fldBXN25AbEdhQgtj', // Date Prise de RDV (date)
+  dateDebut:  'fldp5HZx8EYEnfKus', // Date de début    (date)
+  opco:       'fldIHjgwHje0ZBkJD', // OPCO             (case à cocher)
 };
 
 // Champ principal de chaque table liée — c'est le libellé qu'on veut afficher.
@@ -118,6 +123,9 @@ export default async function handler(req, res) {
         offre:      f[F.offre]    || '',
         caEst:      Number(f[F.caEst])   || 0,
         caSigne:    Number(f[F.caSigne]) || 0,
+        datePrise:  f[F.datePrise] || '',
+        dateDebut:  f[F.dateDebut] || '',
+        opco:       !!f[F.opco],
       };
     });
 
