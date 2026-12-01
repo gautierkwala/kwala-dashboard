@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CRITERES, ETAPES, LIBELLE_NOTE, SCORE_MAX } from '../kwala-methode';
+import { parseTranscription, statsTranscription, texteLisible } from '../transcription';
 import { C } from '../theme';
 import { Bar, Tag, Tile } from '../ui';
 
@@ -23,8 +24,10 @@ const SHEET = 'https://docs.google.com/spreadsheets/d/1fePhLocL_hkHxxt5KklDgtP76
 const vide = () => ({
   contexte: { entreprise: '', interlocuteur: '', date: new Date().toISOString().slice(0, 10) },
   audio: null,              // { nom, dureeSec }
+  transcription: null,      // { nom, format, cues, locuteurs, lignes }
+  moi: '',                  // l'étiquette du commercial dans la transcription
   tpCom: '', tpPros: '', monologue: '',
-  notes: {}, commentaires: {},
+  notes: {}, commentaires: {}, synthese: '',
 });
 
 function lire() {
@@ -44,8 +47,15 @@ function mmss(sec) {
 export default function AnalyseAppel() {
   const [etat, setEtat] = useState(lire);
   const [survol, setSurvol] = useState(false);
-  const [copie, setCopie] = useState(false);
+  const [survolTr, setSurvolTr] = useState(false);
+  const [copie, setCopie] = useState('');
+  const [reponse, setReponse] = useState('');
+  const [applique, setApplique] = useState(null);
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const [usage, setUsage] = useState(null);
   const inputRef = useRef(null);
+  const inputTrRef = useRef(null);
 
   useEffect(() => {
     try { window.localStorage.setItem(CLE, JSON.stringify(etat)); } catch (_) {}
@@ -74,6 +84,23 @@ export default function AnalyseAppel() {
     a.src = url;
   };
 
+  // La transcription, elle, se lit en texte : rien n'est envoyé non plus.
+  const lireTranscription = (texte, nom) => {
+    const tr = parseTranscription(texte);
+    if (tr.format === 'inconnu') { window.alert("Je n'ai rien reconnu dans ce fichier : attendu un .srt, un .vtt, ou un .txt avec « Nom : réplique » à chaque ligne."); return; }
+    // Si un seul locuteur porte un nom propre et l'autre non, on ne devine
+    // pas : c'est au commercial de se désigner dans la liste.
+    maj({ transcription: { nom: nom || 'collée à la main', ...tr }, moi: tr.locuteurs[0] || '' });
+  };
+  const chargerTranscription = (file) => {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => lireTranscription(String(r.result), file.name);
+    r.readAsText(file);
+  };
+
+  const stats = useMemo(() => statsTranscription(etat.transcription, etat.moi), [etat.transcription, etat.moi]);
+
   const score = useMemo(() => {
     const parEtape = {};
     let total = 0;
@@ -91,10 +118,15 @@ export default function AnalyseAppel() {
     return { total, pct: Math.round((total / SCORE_MAX) * 100), parEtape, atteinte, notes };
   }, [etat.notes]);
 
+  // Les mesures viennent de la transcription dès qu'elle est là ; les champs
+  // saisis à la main ne servent que de secours.
   const tpCom  = Number(etat.tpCom) || 0;
   const tpPros = Number(etat.tpPros) || 0;
   const tpTotal = tpCom + tpPros;
-  const pctPros = tpTotal > 0 ? Math.round((tpPros / tpTotal) * 100) : null;
+  const pctManuel = tpTotal > 0 ? Math.round((tpPros / tpTotal) * 100) : null;
+  const pctLui = stats?.pctLui ?? pctManuel;
+  const duree = stats?.duree ?? (etat.audio ? etat.audio.dureeSec : null);
+  const monologueMoi = stats?.monologueMoi ? stats.monologueMoi.duree : null;
 
   const manques = useMemo(() => CRITERES
     .filter(c => typeof etat.notes[c.id] === 'number' && etat.notes[c.id] < 2)
@@ -109,6 +141,46 @@ export default function AnalyseAppel() {
     return { fond: C.softRed, texte: C.ink, mot: 'manqué' };
   };
 
+  // L'analyse part sur /api/analyse, qui appelle Claude côté serveur : la clé
+  // n'est jamais dans le navigateur. Seul le texte de la transcription voyage.
+  const analyser = async () => {
+    if (!etat.transcription) return;
+    setEnCours(true); setErreur(''); setApplique(null);
+    try {
+      const r = await fetch('/api/analyse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transcription: texteLisible(etat.transcription),
+          contexte: etat.contexte,
+          mesures: {
+            duree: duree != null ? mmss(duree) : null,
+            tempsParole: pctLui != null ? `le prospect parle ${pctLui}${'\u00a0'}% du temps` : null,
+            monologue: monologueMoi != null ? mmss(monologueMoi) : null,
+          },
+        }),
+      });
+      const json = await r.json();
+      if (!r.ok) { setErreur(json.error || `Erreur ${r.status}`); return; }
+
+      const notes = { ...etat.notes }, coms = { ...etat.commentaires };
+      let n = 0;
+      (json.notes || []).forEach(x => {
+        if (!CRITERES.some(c => c.id === x.id)) return;
+        notes[x.id] = Math.max(0, Math.min(2, Number(x.note)));
+        if (x.commentaire) coms[x.id] = x.commentaire;
+        n++;
+      });
+      maj({ notes, commentaires: coms, synthese: json.synthese || '' });
+      setApplique(n);
+      setUsage(json.usage ? { ...json.usage, modele: json.modele } : null);
+    } catch (e) {
+      setErreur("L'appel n'a pas abouti. En local, /api/analyse n'existe que sous « vercel dev ».");
+    } finally {
+      setEnCours(false);
+    }
+  };
+
   const compteRendu = () => {
     const l = [];
     l.push(`Analyse de rendez-vous — méthode Kwala`);
@@ -116,9 +188,12 @@ export default function AnalyseAppel() {
     l.push('');
     l.push(`Score : ${score.total} / ${SCORE_MAX} (${score.pct} %) · ${score.notes} critères notés sur ${CRITERES.length}`);
     l.push(`Frise : allé jusqu'à l'étape ${score.atteinte || '—'}${score.atteinte ? ' — ' + ETAPES[score.atteinte - 1].titre : ''}`);
-    if (etat.audio) l.push(`Durée de l'appel : ${mmss(etat.audio.dureeSec)}${etat.audio.nom ? ` (${etat.audio.nom})` : ''}`);
-    if (pctPros != null) l.push(`Temps de parole : prospect ${pctPros} %, commercial ${100 - pctPros} %`);
-    if (etat.monologue) l.push(`Plus long monologue : ${etat.monologue}`);
+    if (duree != null) l.push(`Durée de l'échange : ${mmss(duree)}`);
+    if (pctLui != null) l.push(`Temps de parole : prospect ${pctLui}\u00a0%, commercial ${100 - pctLui}\u00a0%`);
+    const mono = monologueMoi != null ? mmss(monologueMoi) : etat.monologue;
+    if (mono) l.push(`Plus long monologue : ${mono}`);
+    if (etat.transcription) l.push(`Transcription : ${etat.transcription.nom} (${etat.transcription.lignes} répliques)`);
+    if (etat.synthese) { l.push(''); l.push('Synthèse :'); l.push(etat.synthese); }
     l.push('');
     ETAPES.forEach(e => {
       const s = score.parEtape[e.n];
@@ -157,8 +232,9 @@ export default function AnalyseAppel() {
         <section className="card span2">
           <div className="card-hdr">
             <h2 className="h2">1 · L'enregistrement</h2>
-            <span className="note">l'audio ne quitte pas ton navigateur</span>
+            <span className="note">rien ne quitte ton navigateur</span>
           </div>
+          <div className="g2">
           <div className={`drop${survol ? ' over' : ''}`}
                onClick={() => inputRef.current?.click()}
                onDragOver={(ev) => { ev.preventDefault(); setSurvol(true); }}
@@ -172,17 +248,61 @@ export default function AnalyseAppel() {
                 <span className="note">
                   {etat.audio.dureeSec != null
                     ? `Durée lue dans le fichier : ${mmss(etat.audio.dureeSec)}`
-                    : "Ce fichier ne déclare pas sa durée — saisis-la à la main plus bas si besoin."}
+                    : "Ce fichier ne déclare pas sa durée."}
                 </span>
-                <Tag bg={C.softBlue}>Changer de fichier</Tag>
+                <Tag bg={C.softBlue}>Changer d'audio</Tag>
               </>
             ) : (
               <>
-                <span className="h3">Dépose l'audio du rendez-vous</span>
-                <span className="note">mp3, m4a, wav, mp4 — ou clique pour choisir un fichier</span>
+                <span className="h3">L'audio</span>
+                <span className="note">mp3, m4a, wav, mp4 — facultatif, il ne sert qu'à donner la durée</span>
               </>
             )}
           </div>
+
+          <div className={`drop${survolTr ? ' over' : ''}`}
+               onClick={() => inputTrRef.current?.click()}
+               onDragOver={(ev) => { ev.preventDefault(); setSurvolTr(true); }}
+               onDragLeave={() => setSurvolTr(false)}
+               onDrop={(ev) => { ev.preventDefault(); setSurvolTr(false); chargerTranscription(ev.dataTransfer.files?.[0]); }}>
+            <input ref={inputTrRef} type="file" accept=".srt,.vtt,.txt,text/plain"
+                   onChange={(ev) => chargerTranscription(ev.target.files?.[0])} />
+            {etat.transcription ? (
+              <>
+                <span className="h3">{etat.transcription.nom}</span>
+                <span className="note">
+                  {etat.transcription.format === 'srt'
+                    ? `${etat.transcription.lignes} répliques horodatées · ${etat.transcription.locuteurs.length || 'aucun'} locuteur${etat.transcription.locuteurs.length > 1 ? 's' : ''} détecté${etat.transcription.locuteurs.length > 1 ? 's' : ''}`
+                    : `${etat.transcription.lignes} répliques, sans horodatage — le temps de parole sera approché en mots`}
+                </span>
+                <Tag bg={C.softBlue}>Changer de transcription</Tag>
+              </>
+            ) : (
+              <>
+                <span className="h3">La transcription</span>
+                <span className="note">export Plaud en .srt (avec les locuteurs et les horodatages), .vtt ou .txt</span>
+              </>
+            )}
+          </div>
+          </div>
+
+          <label className="field" style={{ marginTop: 14 }}>
+            <span>Ou colle la transcription directement</span>
+            <textarea className="k" rows={2} placeholder="Speaker 1 : Vous me confirmez qu'on a bien une heure ensemble ?"
+                      onChange={(ev) => { const t = ev.target.value; if (t.length > 200) lireTranscription(t, 'collée à la main'); }}
+                      onPaste={(ev) => {
+                        const t = ev.clipboardData.getData('text');
+                        if (t && t.length > 200) { ev.preventDefault(); lireTranscription(t, 'collée à la main'); }
+                      }} />
+          </label>
+          {etat.transcription && etat.transcription.locuteurs.length > 0 && (
+            <label className="field" style={{ marginTop: 12, maxWidth: 360 }}>
+              <span>Dans cette transcription, le commercial c'est</span>
+              <select className="k" value={etat.moi} onChange={(ev) => maj({ moi: ev.target.value })}>
+                {etat.transcription.locuteurs.map(l => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </label>
+          )}
         </section>
 
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -206,43 +326,78 @@ export default function AnalyseAppel() {
       <section className="card">
         <div className="card-hdr">
           <h2 className="h2">2 · L'échange dans son ensemble</h2>
-          <span className="note">la durée vient du fichier, le reste se saisit tant que la transcription n'est pas branchée</span>
+          <span className="note">
+            {stats?.horodate ? 'mesuré sur la transcription horodatée'
+              : stats ? 'transcription sans horodatage : le partage est approché en mots'
+              : 'saisi à la main, faute de transcription'}
+          </span>
         </div>
         <div className="g4" style={{ marginTop: 4 }}>
-          <Tile label="Durée de l'appel" value={etat.audio ? mmss(etat.audio.dureeSec) : '—'}
-                sub={etat.audio ? 'lue dans le fichier' : 'dépose un audio'} />
-          <Tile label="Le prospect parle" value={pctPros != null ? `${pctPros} %` : '—'}
-                sub={pctPros == null ? 'saisis les deux temps' : pctPros >= 55 ? 'il parle plus que toi, c\'est la cible'
-                     : pctPros >= 45 ? 'à l\'équilibre, vise plus que 55 %' : 'tu parles trop'}>
-            {pctPros != null && (
+          <Tile label="Durée de l'échange" value={duree != null ? mmss(duree) : '—'}
+                sub={stats?.horodate ? 'fin de la dernière réplique' : etat.audio ? 'lue dans le fichier audio' : 'dépose un audio ou un .srt'} />
+          <Tile label="Le prospect parle" value={pctLui != null ? `${pctLui}\u00a0%` : '—'}
+                sub={pctLui == null ? 'il faut la transcription ou les deux temps'
+                     : pctLui >= 55 ? "il parle plus que toi, c'est la cible"
+                     : pctLui >= 45 ? "à l'équilibre, vise plus de 55\u00a0%" : 'tu parles trop'}>
+            {pctLui != null && (
               <div style={{ width: '100%', marginTop: 8 }}>
-                <Bar pct={pctPros} color={pctPros >= 55 ? C.green : pctPros >= 45 ? C.amber : C.red} />
+                <Bar pct={pctLui} color={pctLui >= 55 ? C.green : pctLui >= 45 ? C.amber : C.red} />
               </div>
             )}
           </Tile>
-          <Tile label="Plus long monologue" value={etat.monologue || '—'} sub="le tien, en minutes" />
-          <Tile label="Score Kwala" value={`${score.total}/${SCORE_MAX}`} sub={`${score.pct} % · ${score.notes} critères notés`}>
+          <Tile label="Ton plus long monologue"
+                value={monologueMoi != null ? mmss(monologueMoi) : (etat.monologue || '—')}
+                sub={monologueMoi != null
+                      ? (monologueMoi > 180 ? 'au-delà de trois minutes, il a décroché' : 'dans les clous')
+                      : 'mesurable avec un .srt horodaté'} />
+          <Tile label="Score Kwala" value={`${score.total}/${SCORE_MAX}`} sub={`${score.pct}\u00a0% · ${score.notes} critères notés`}>
             <div style={{ width: '100%', marginTop: 8 }}><Bar pct={score.pct} /></div>
           </Tile>
         </div>
-        <div className="g4" style={{ marginTop: 16 }}>
-          <label className="field"><span>Minutes où tu parles</span>
-            <input className="k" inputMode="decimal" value={etat.tpCom} onChange={(e) => maj({ tpCom: e.target.value })} placeholder="ex. 18" />
-          </label>
-          <label className="field"><span>Minutes où il parle</span>
-            <input className="k" inputMode="decimal" value={etat.tpPros} onChange={(e) => maj({ tpPros: e.target.value })} placeholder="ex. 32" />
-          </label>
-          <label className="field"><span>Ton plus long monologue</span>
-            <input className="k" value={etat.monologue} onChange={(e) => maj({ monologue: e.target.value })} placeholder="ex. 4 min 10" />
-          </label>
-          <div className="field"><span>Le critère « temps de parole »</span>
-            {pctPros == null ? <span className="note">Renseigne les deux temps pour que je te propose une note.</span> : (
-              <button className="btn-pill" onClick={() => noter('tempsparole', pctPros >= 55 ? 2 : pctPros >= 45 ? 1 : 0)}>
-                Noter {pctPros >= 55 ? 2 : pctPros >= 45 ? 1 : 0} d'après ces temps
-              </button>
-            )}
+
+        {!stats?.horodate && (
+          <div className="g4" style={{ marginTop: 16 }}>
+            <label className="field"><span>Minutes où tu parles</span>
+              <input className="k" inputMode="decimal" value={etat.tpCom} onChange={(e) => maj({ tpCom: e.target.value })} placeholder="ex. 18" />
+            </label>
+            <label className="field"><span>Minutes où il parle</span>
+              <input className="k" inputMode="decimal" value={etat.tpPros} onChange={(e) => maj({ tpPros: e.target.value })} placeholder="ex. 32" />
+            </label>
+            <label className="field"><span>Ton plus long monologue</span>
+              <input className="k" value={etat.monologue} onChange={(e) => maj({ monologue: e.target.value })} placeholder="ex. 4 min 10" />
+            </label>
+            <div className="field"><span>Le critère « temps de parole »</span>
+              {pctLui == null ? <span className="note">Renseigne les deux temps pour que je te propose une note.</span> : (
+                <button className="btn-pill" onClick={() => noter('tempsparole', pctLui >= 55 ? 2 : pctLui >= 45 ? 1 : 0)}>
+                  Noter {pctLui >= 55 ? 2 : pctLui >= 45 ? 1 : 0} d'après ces temps
+                </button>
+              )}
+            </div>
           </div>
+        )}
+      </section>
+
+      {/* ── Claude note la grille ──────────────────────────────────────── */}
+      <section className={etat.synthese ? 'card-dark' : 'card'}>
+        <div className="card-hdr">
+          <h2 className="h2">L'analyse par Claude</h2>
+          <span className="note" style={etat.synthese ? { color: '#D9D7D2' } : undefined}>
+            la transcription part sur le serveur, jamais l'audio
+          </span>
         </div>
+        {etat.synthese && <p style={{ fontSize: 15.5, lineHeight: 1.6 }}>{etat.synthese}</p>}
+        <div className="btn-row" style={{ marginTop: etat.synthese ? 16 : 4 }}>
+          <button className="btn-pill on" disabled={!etat.transcription || enCours} onClick={analyser}
+                  style={!etat.transcription || enCours ? { opacity: 0.5, cursor: 'default' } : undefined}>
+            {enCours ? 'Claude lit le rendez-vous…' : etat.synthese ? 'Relancer l\'analyse' : 'Analyser avec Claude'}
+          </button>
+          {!etat.transcription && <span className="note">Il faut d'abord une transcription.</span>}
+          {applique != null && <span className="note" style={etat.synthese ? { color: '#D9D7D2' } : undefined}>{applique} critères notés par Claude, tu peux corriger chaque note.</span>}
+          {usage && <span className="note" style={etat.synthese ? { color: '#D9D7D2' } : undefined}>{usage.modele} · {usage.entree} jetons lus, {usage.sortie} écrits</span>}
+        </div>
+        {erreur && (
+          <p className="note" style={{ marginTop: 12, color: etat.synthese ? '#FFD7B5' : C.red }}>{erreur}</p>
+        )}
       </section>
 
       {/* ── 3 · La frise ──────────────────────────────────────────────── */}
