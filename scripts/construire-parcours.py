@@ -19,13 +19,41 @@ if len(sys.argv) < 2:
     sys.exit(__doc__)
 RACINE = sys.argv[1]
 ICI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SORTIE = os.path.join(ICI, 'public', 'parcours')
-IMAGES = os.path.join(SORTIE, 'img')
+SORTIE = os.path.join(ICI, 'contenu', 'parcours')
+# Les images, elles, restent publiques : ce sont des schémas, et un
+# <img> ne sait pas porter d'en-tête d'autorisation.
+IMAGES = os.path.join(ICI, 'public', 'parcours', 'img')
 
 # L'ordre du parcours : celui des vidéos dans le Drive, qui est aussi celui du
 # cycle de vente. La base Notion, elle, liste Prospection en dernier parce
 # qu'elle a été ajoutée après coup.
-ORDRE = [
+# Chaque fiche Notion est rattachée à une étape de la frise Kwala. La clé est
+# le début du titre de la page, tel qu'il sort de l'export. Ce qui n'est rangé
+# nulle part part dans la bibliothèque commune : les résumés de livres.
+ETAPE_PAR_FICHE = {
+    # Avant le rendez-vous
+    '1. Prospection': 0, '2. Objections': 0, '3. Le réseau': 0,
+    'Créer sa liste': 0, 'Décrocher des rendez-vous': 0,
+    # 1 · Ouvrir le rendez-vous
+    'Les règles du jeu': 1, 'Méthode Kwala': 1, 'La méthode Kwala': 1,
+    'Stratégie et offre': 1, 'Valider son pitch': 1, 'Le marketing de l': 1,
+    'Construire son plan': 1, 'Comment enregistrer un rendez-vous': 1,
+    'Comment mieux gérer son temps': 1, 'Le rôle de coach': 1, 'TedX': 1,
+    # 2 · Trouver le problème business
+    '1. Challenger': 2,
+    # 3 · Mesurer l'urgence
+    '2. Urgence': 3, '3. Discours impactant': 3,
+    # 4 · Gagner la confiance
+    'Gonfler sa confiance': 4, 'Muscler son mental': 4, 'Le langage non-verbal': 4,
+    'Les 6 principes': 4,
+    # 5 · Valider la capacité d'investissement
+    '4. Co-construire': 5,
+    # 6 · Comprendre le processus de décision
+    'DISC': 6,
+    # 8 · Conclure
+    '5. Closing': 8,
+}
+ORDRE_INUTILISE = [
     'Les règles du jeu',
     'Kick Off - Construire sa stratégie',
     'Prospection',
@@ -106,91 +134,81 @@ def blocs(corps, dossier_page):
             out.append({'t': {'h2': 'titre2', 'h3': 'titre3', 'blockquote': 'citation'}.get(tag, 'para'), 'texte': txt})
     return out
 
+def titre_propre(t):
+    return re.sub(r'[*_`]+', '', t).replace('  ', ' ').strip()
+
+
 def lire(chemin):
     h = open(chemin, encoding='utf-8').read()
     h = re.sub(r'<style[\s\S]*?</style>', '', h)
-    t = re.search(r'<h1 class="page-title">(.*?)</h1>', h, re.S)
+    t = re.search(r'<h1[^>]*class="page-title"[^>]*>(.*?)</h1>', h, re.S)
     i = h.find('<div class="page-body">')
     return {
-        'titre': texte(t.group(1)) if t else os.path.basename(chemin),
+        'titre': titre_propre(texte(t.group(1))) if t else os.path.basename(chemin),
         'blocs': blocs(h[i:] if i >= 0 else '', os.path.dirname(chemin)),
     }
 
-# ── Les fichiers de l'export, indexés par chemin relatif ────────────────────
+# ── Les fichiers de l'export ────────────────────────────────────────────────
 pages = {}
 for dossier, _, fichiers in os.walk(RACINE):
     for f in fichiers:
         if f.endswith('.html'):
-            c = os.path.join(dossier, f)
-            pages[os.path.relpath(c, RACINE)] = c
+            pages[os.path.join(dossier, f)] = True
 
-def trouver(titre_module):
-    for rel, c in pages.items():
-        if rel.count('/') == 1 and os.path.basename(rel).startswith(titre_module[:28]):
-            return rel, c
-    return None, None
+def etape_de(titre):
+    for prefixe, n in ETAPE_PAR_FICHE.items():
+        if titre.startswith(prefixe):
+            return n
+    return None
 
+os.makedirs(SORTIE, exist_ok=True)
 os.makedirs(IMAGES, exist_ok=True)
-index = []
-for titre_module in ORDRE:
-    rel, chemin = trouver(titre_module)
-    if not chemin:
-        print(f"!! module introuvable dans l'export : {titre_module}")
-        continue
+
+par_etape = {n: [] for n in range(0, 9)}
+bibliotheque = []
+ignorees = []
+
+for chemin in sorted(pages):
     page = lire(chemin)
-    dossier_module = os.path.dirname(rel)
+    titre = page['titre'].strip()
+    utiles = [b for b in page['blocs'] if b['t'] not in ('sous-page', 'video', 'titre2')]
+    if not utiles:
+        ignorees.append(titre)      # les pages-sommaires de Notion
+        continue
+    fiche = {'slug': slug(titre), 'titre': titre, 'blocs': page['blocs']}
+    n = etape_de(titre)
+    if n is None:
+        bibliotheque.append(fiche)
+    else:
+        par_etape[n].append(fiche)
 
-    # Le module est un sommaire : une vidéo, puis des sections de sous-pages.
-    sections, courante = [], None
-    for b in page['blocs']:
-        if b['t'] == 'titre2':
-            # Notion répète « Prise de notes » sur chaque colonne : on fusionne.
-            if courante and courante['titre'] == b['texte']:
-                continue
-            courante = {'titre': b['texte'], 'chapitres': []}
-            sections.append(courante)
-        elif b['t'] == 'sous-page':
-            if not courante:
-                courante = {'titre': 'Le cours', 'chapitres': []}
-                sections.append(courante)
-            # Le lien est relatif au fichier du module, pas au dossier courant.
-            cible = os.path.normpath(os.path.join(RACINE, dossier_module, b['href']))
-            cible_rel = os.path.relpath(cible, RACINE) if os.path.isfile(cible) else None
-            # Notion tronque les titres longs et retire « : » des noms de
-            # fichiers : le chemin du lien ne correspond alors à rien. On
-            # retombe sur l'identifiant de page, lui toujours présent.
-            if not cible_rel or cible_rel not in pages:
-                ident = re.search(r'([0-9a-f]{32})\.html', b['href'])
-                if ident:
-                    for rel_p in pages:
-                        if ident.group(1) in rel_p:
-                            cible_rel = rel_p
-                            break
-            if not cible_rel or cible_rel not in pages:
-                print(f"   (sous-page absente de l'export : {b['titre']})")
-                continue
-            sous = lire(pages[cible_rel])
-            courante['chapitres'].append({
-                'slug': slug(b['titre']), 'titre': b['titre'], 'blocs': sous['blocs'],
-            })
+# Une fiche peut être exportée deux fois par Notion (même page, deux parents).
+def dedoublonner(fiches):
+    vus, out = set(), []
+    for f in fiches:
+        if f['slug'] in vus:
+            continue
+        vus.add(f['slug'])
+        out.append(f)
+    return out
 
-    vid = VIDEOS.get(titre_module)
-    module = {
-        'slug': slug(titre_module),
-        'titre': titre_module.strip(),
-        'video': {'driveId': vid[0], 'titre': vid[1]} if vid else None,
-        'sections': [s for s in sections if s['chapitres']],
-    }
-    with open(os.path.join(SORTIE, module['slug'] + '.json'), 'w', encoding='utf-8') as f:
-        json.dump(module, f, ensure_ascii=False, separators=(',', ':'))
-    index.append({
-        'slug': module['slug'], 'titre': module['titre'],
-        'video': module['video']['titre'] if module['video'] else None,
-        'chapitres': sum(len(s['chapitres']) for s in module['sections']),
-    })
-    print(f"· {module['titre']} — {index[-1]['chapitres']} chapitres"
-          f"{' — vidéo ' + module['video']['titre'] if module['video'] else ' — pas de vidéo'}")
+catalogue = []
+for n in range(0, 9):
+    fiches = dedoublonner(par_etape[n])
+    with open(os.path.join(SORTIE, f'{n}.json'), 'w', encoding='utf-8') as f:
+        json.dump({'etape': n, 'fiches': fiches}, f, ensure_ascii=False, separators=(',', ':'))
+    catalogue.append({'etape': n, 'fiches': len(fiches)})
+    print(f"· étape {n} — {len(fiches)} fiche(s)")
 
-with open(os.path.join(SORTIE, 'sommaire.json'), 'w', encoding='utf-8') as f:
-    json.dump({'modules': index}, f, ensure_ascii=False, indent=1)
-print(f"\n{len(index)} modules écrits dans public/parcours/")
+bibliotheque = dedoublonner(bibliotheque)
+with open(os.path.join(SORTIE, 'bibliotheque.json'), 'w', encoding='utf-8') as f:
+    json.dump({'fiches': bibliotheque}, f, ensure_ascii=False, separators=(',', ':'))
+print(f"· bibliothèque commune — {len(bibliotheque)} fiche(s)")
+
+with open(os.path.join(SORTIE, 'catalogue.json'), 'w', encoding='utf-8') as f:
+    json.dump({'modules': catalogue, 'bibliotheque': len(bibliotheque)}, f, ensure_ascii=False, indent=1)
+
+if ignorees:
+    print("\nPages-sommaires ignorées (elles ne contiennent que des liens) :")
+    for t in ignorees:
+        print("   ·", t)

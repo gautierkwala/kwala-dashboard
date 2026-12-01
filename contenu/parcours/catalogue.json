@@ -1,0 +1,41 @@
+{
+ "modules": [
+  {
+   "etape": 0,
+   "fiches": 5
+  },
+  {
+   "etape": 1,
+   "fiches": 11
+  },
+  {
+   "etape": 2,
+   "fiches": 1
+  },
+  {
+   "etape": 3,
+   "fiches": 2
+  },
+  {
+   "etape": 4,
+   "fiches": 4
+  },
+  {
+   "etape": 5,
+   "fiches": 1
+  },
+  {
+   "etape": 6,
+   "fiches": 1
+  },
+  {
+   "etape": 7,
+   "fiches": 0
+  },
+  {
+   "etape": 8,
+   "fiches": 1
+  }
+ ],
+ "bibliotheque": 17
+}

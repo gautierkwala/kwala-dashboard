@@ -13,7 +13,6 @@ import Commercial from './tabs/Commercial';
 import Production from './tabs/Production';
 import AnalyseRDV from './tabs/AnalyseRDV';
 import AnalyseAppel from './tabs/AnalyseAppel';
-import Formations from './tabs/Formations';
 
 // Rémi a quitté l'équipe le 21/09/2026. Retiré d'ici, il ne s'affiche plus
 // dans les filtres ; son historique reste compté (voir le commentaire dans
@@ -35,9 +34,6 @@ const ONGLETS = [
   { id: 'analyse',    groupe: 'COACHING',   label: "Analyse d'un RDV", icone: 'appel',
     titre: "Analyse d'un rendez-vous", script: 'la méthode, appliquée',
     lede: "Dépose l'audio, regarde l'échange dans son ensemble, puis passe la trame et la grille Kwala." },
-  { id: 'formations', groupe: 'RESSOURCES', label: 'OPCO et Qualiopi', icone: 'formations',
-    titre: 'OPCO et Qualiopi', script: 'ce que l\'audit regardera',
-    lede: 'Les dossiers financés par un OPCO et les pièces que Qualiopi demandera.' },
 ];
 
 function getPeriodeKey(granularite, year, month) {
@@ -104,7 +100,7 @@ export default function App() {
   const sansFiltres = tab === 'analyse';
   const monthLabel = getMonthLabel(year, month, granularite);
 
-  const groupes = ['PILOTAGE', 'COACHING', 'RESSOURCES'];
+  const groupes = ['PILOTAGE', 'COACHING'];
 
   return (
     <>
@@ -225,9 +221,6 @@ export default function App() {
                 <AnalyseRDV data={data} coach={coach} year={year} />
               )}
               {tab === 'analyse' && <AnalyseAppel />}
-              {tab === 'formations' && (
-                <Formations data={data} coach={coach} year={year} />
-              )}
             </div>
           )}
         </main>
