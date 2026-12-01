@@ -12,6 +12,7 @@ import { ICONS } from './ui';
 import Commercial from './tabs/Commercial';
 import Production from './tabs/Production';
 import AnalyseRDV from './tabs/AnalyseRDV';
+import AnalyseAppel from './tabs/AnalyseAppel';
 import Formations from './tabs/Formations';
 
 // Rémi a quitté l'équipe le 21/09/2026. Retiré d'ici, il ne s'affiche plus
@@ -28,9 +29,12 @@ const ONGLETS = [
   { id: 'production', groupe: 'PILOTAGE',   label: 'Production',  icone: 'production',
     titre: 'Pilotage production', script: 'ce qui est en cours',
     lede: 'Les accompagnements signés en cours de livraison, qui les porte et quand ils s\'arrêtent.' },
-  { id: 'analyse',    groupe: 'PILOTAGE',   label: 'Analyse RDV', icone: 'analyse',
-    titre: 'Analyse des rendez-vous', script: 'ce qui précède le CA',
+  { id: 'stats',      groupe: 'PILOTAGE',   label: 'Statistiques RDV', icone: 'analyse',
+    titre: 'Statistiques des rendez-vous', script: 'ce qui précède le CA',
     lede: 'Combien de RDV on prend, combien tiennent, ce qu\'ils deviennent — et qui les apporte à qui.' },
+  { id: 'analyse',    groupe: 'COACHING',   label: "Analyse d'un RDV", icone: 'appel',
+    titre: "Analyse d'un rendez-vous", script: 'la méthode, appliquée',
+    lede: "Dépose l'audio, regarde l'échange dans son ensemble, puis passe la trame et la grille Kwala." },
   { id: 'formations', groupe: 'RESSOURCES', label: 'Formations',  icone: 'formations',
     titre: 'Formations et OPCO', script: 'ce que l\'audit regardera',
     lede: 'Les dossiers financés par un OPCO et les pièces que Qualiopi demandera.' },
@@ -96,9 +100,10 @@ export default function App() {
   // Seul le Commercial se lit par période glissante : les trois autres
   // raisonnent sur l'année, et la Production sur le mois affiché.
   const parMois = tab === 'commercial';
+  const sansFiltres = tab === 'analyse';
   const monthLabel = getMonthLabel(year, month, granularite);
 
-  const groupes = ['PILOTAGE', 'RESSOURCES'];
+  const groupes = ['PILOTAGE', 'COACHING', 'RESSOURCES'];
 
   return (
     <>
@@ -135,7 +140,7 @@ export default function App() {
               <p className="lede">{onglet.lede}</p>
             </div>
             <div className="btn-row">
-              {parMois ? (
+              {sansFiltres ? null : parMois ? (
                 <>
                   <div className="stepper">
                     <button onClick={prevMonth} aria-label="Période précédente">‹</button>
@@ -157,6 +162,7 @@ export default function App() {
             </div>
           </header>
 
+          {!sansFiltres && (
           <div className="btn-row">
             <button className={`btn-pill${coach === 'tous' ? ' on' : ''}`} onClick={() => setCoach('tous')}>
               Toute l'équipe
@@ -175,6 +181,7 @@ export default function App() {
               <span className="note">Vue apporteur : le CA affiché est celui généré par ses RDV.</span>
             )}
           </div>
+          )}
 
           {loading ? (
             <div className="card" style={{ padding: 48, textAlign: 'center' }}>
@@ -200,9 +207,10 @@ export default function App() {
               {tab === 'production' && (
                 <Production data={data} coach={coach} year={year} month={month} monthLabel={monthLabel} />
               )}
-              {tab === 'analyse' && (
+              {tab === 'stats' && (
                 <AnalyseRDV data={data} coach={coach} year={year} />
               )}
+              {tab === 'analyse' && <AnalyseAppel />}
               {tab === 'formations' && (
                 <Formations data={data} coach={coach} year={year} />
               )}

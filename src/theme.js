@@ -157,6 +157,53 @@ export const CSS = `
   .minibar { height: 8px; border-radius: 999px; background: var(--accent); min-width: 2px; }
   .minibar-bg { height: 8px; border-radius: 999px; background: var(--ground); width: 100%; }
 
+  /* ── Analyse d'un rendez-vous ─────────────────────────────────────────── */
+  .drop {
+    border: 2px dashed var(--line); border-radius: 16px; padding: 26px 20px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    text-align: center; cursor: pointer; background: #FCFBFA;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: #F6F6FE; }
+  .drop input { display: none; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+  input.k, textarea.k, select.k {
+    font-family: inherit; font-size: 14.5px; color: var(--ink); background: #fff;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; width: 100%;
+  }
+  input.k:focus, textarea.k:focus { border-color: var(--accent); outline: none; }
+  textarea.k { resize: vertical; min-height: 40px; }
+
+  .seg { display: inline-flex; gap: 4px; flex-shrink: 0; }
+  .seg button {
+    width: 38px; height: 34px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: #fff; color: var(--ink); font: 700 14px 'DM Sans', sans-serif; cursor: pointer;
+  }
+  .seg button:hover { border-color: var(--ink); }
+  .seg button.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+
+  .crit { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
+  .crit-txt { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .crit-nom { font-size: 14.5px; font-weight: 600; }
+  .crit-rep { font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+  .frise { display: flex; gap: 8px; align-items: stretch; }
+  .frise-step {
+    flex: 1 1 0; min-width: 0; border-radius: 14px; padding: 12px 10px;
+    display: flex; flex-direction: column; gap: 6px; background: var(--ground);
+  }
+  .frise-n { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; opacity: 0.7; }
+  .frise-t { font-size: 13.5px; font-weight: 600; line-height: 1.2; }
+  .frise-s { font-size: 12px; opacity: 0.8; margin-top: auto; }
+
+  .accord { border-top: 1px solid var(--rule); }
+  .accord summary { cursor: pointer; padding: 12px 0; font-size: 15px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: center; }
+  .accord summary::-webkit-details-marker { display: none; }
+  .accord summary::before { content: '+'; width: 20px; height: 20px; border-radius: 6px; background: var(--ground); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+  .accord[open] summary::before { content: '−'; }
+  .accord-body { padding: 0 0 14px 30px; display: flex; flex-direction: column; gap: 12px; }
+
   @media (max-width: 900px) {
     .app { flex-direction: column; }
     .sb {
@@ -179,6 +226,9 @@ export const CSS = `
     .card { padding: 18px; border-radius: 16px; }
     .tile { padding: 14px 10px; }
     .tile .num { font-size: 23px; }
+    .frise { flex-wrap: wrap; }
+    .frise-step { flex: 1 1 42%; }
+    .crit { flex-direction: column; gap: 8px; }
   }
   @media (max-width: 560px) {
     .g2, .g3 { grid-template-columns: 1fr; }

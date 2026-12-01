@@ -1,0 +1,383 @@
+// ─── ANALYSE D'UN RENDEZ-VOUS ────────────────────────────────────────────────
+// Trois temps, dans l'ordre voulu : on dépose l'audio, on regarde l'échange
+// dans son ensemble (durée, temps de parole, monologue), puis on passe la
+// méthode Kwala — la frise et les 23 critères de la grille.
+//
+// Ce que la page calcule seule aujourd'hui : la durée, à partir du fichier
+// audio lu dans le navigateur. Le découpage du temps de parole et le plus long
+// monologue demandent une transcription avec séparation des voix : tant
+// qu'elle n'est pas branchée, ces deux-là se saisissent à la main. La carte du
+// bas dit ce qu'il faut pour les automatiser.
+//
+// Rien ne part sur un serveur : l'audio reste dans le navigateur, et la grille
+// est gardée en local (localStorage) le temps de la remplir.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CRITERES, ETAPES, LIBELLE_NOTE, SCORE_MAX } from '../kwala-methode';
+import { C } from '../theme';
+import { Bar, Tag, Tile } from '../ui';
+
+const CLE = 'kwala-analyse-rdv';
+const SHEET = 'https://docs.google.com/spreadsheets/d/1fePhLocL_hkHxxt5KklDgtP762jsyRHo6pq_GThzBiE/edit';
+
+const vide = () => ({
+  contexte: { entreprise: '', interlocuteur: '', date: new Date().toISOString().slice(0, 10) },
+  audio: null,              // { nom, dureeSec }
+  tpCom: '', tpPros: '', monologue: '',
+  notes: {}, commentaires: {},
+});
+
+function lire() {
+  try {
+    const brut = window.localStorage.getItem(CLE);
+    if (!brut) return vide();
+    return { ...vide(), ...JSON.parse(brut) };
+  } catch (_) { return vide(); }
+}
+
+function mmss(sec) {
+  if (sec == null || !isFinite(sec)) return '—';
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return `${m} min ${String(s).padStart(2, '0')}`;
+}
+
+export default function AnalyseAppel() {
+  const [etat, setEtat] = useState(lire);
+  const [survol, setSurvol] = useState(false);
+  const [copie, setCopie] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    try { window.localStorage.setItem(CLE, JSON.stringify(etat)); } catch (_) {}
+  }, [etat]);
+
+  const maj = (patch) => setEtat(e => ({ ...e, ...patch }));
+  const noter = (id, v) => setEtat(e => ({
+    ...e, notes: { ...e.notes, [id]: e.notes[id] === v ? undefined : v },
+  }));
+  const commenter = (id, v) => setEtat(e => ({ ...e, commentaires: { ...e.commentaires, [id]: v } }));
+
+  // La durée se lit dans le fichier, côté navigateur. Certains conteneurs
+  // (webm d'un enregistreur d'écran) ne la déclarent pas : on affiche alors
+  // « — » plutôt qu'un chiffre faux.
+  const charger = (file) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const a = new Audio();
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => {
+      const d = isFinite(a.duration) ? a.duration : null;
+      maj({ audio: { nom: file.name, dureeSec: d } });
+      URL.revokeObjectURL(url);
+    };
+    a.onerror = () => { maj({ audio: { nom: file.name, dureeSec: null } }); URL.revokeObjectURL(url); };
+    a.src = url;
+  };
+
+  const score = useMemo(() => {
+    const parEtape = {};
+    let total = 0;
+    CRITERES.forEach(c => {
+      const n = etat.notes[c.id];
+      const v = typeof n === 'number' ? n : 0;
+      total += v;
+      if (!parEtape[c.etape]) parEtape[c.etape] = { obtenu: 0, max: 0, notes: 0 };
+      parEtape[c.etape].obtenu += v;
+      parEtape[c.etape].max += 2;
+      if (typeof n === 'number') parEtape[c.etape].notes++;
+    });
+    const atteinte = Math.max(0, ...ETAPES.map(e => (parEtape[e.n]?.obtenu > 0 ? e.n : 0)));
+    const notes = CRITERES.filter(c => typeof etat.notes[c.id] === 'number').length;
+    return { total, pct: Math.round((total / SCORE_MAX) * 100), parEtape, atteinte, notes };
+  }, [etat.notes]);
+
+  const tpCom  = Number(etat.tpCom) || 0;
+  const tpPros = Number(etat.tpPros) || 0;
+  const tpTotal = tpCom + tpPros;
+  const pctPros = tpTotal > 0 ? Math.round((tpPros / tpTotal) * 100) : null;
+
+  const manques = useMemo(() => CRITERES
+    .filter(c => typeof etat.notes[c.id] === 'number' && etat.notes[c.id] < 2)
+    .sort((a, b) => etat.notes[a.id] - etat.notes[b.id]), [etat.notes]);
+
+  const couleurEtape = (n) => {
+    const e = score.parEtape[n];
+    if (!e || e.notes === 0) return { fond: C.ground, texte: C.muted, mot: 'non noté' };
+    const p = e.obtenu / e.max;
+    if (p >= 0.8) return { fond: C.softGreen, texte: C.ink, mot: 'maîtrisé' };
+    if (p > 0)    return { fond: C.softYellow, texte: C.ink, mot: 'partiel' };
+    return { fond: C.softRed, texte: C.ink, mot: 'manqué' };
+  };
+
+  const compteRendu = () => {
+    const l = [];
+    l.push(`Analyse de rendez-vous — méthode Kwala`);
+    l.push(`${etat.contexte.entreprise || 'Entreprise ?'} · ${etat.contexte.interlocuteur || 'Interlocuteur ?'} · ${etat.contexte.date}`);
+    l.push('');
+    l.push(`Score : ${score.total} / ${SCORE_MAX} (${score.pct} %) · ${score.notes} critères notés sur ${CRITERES.length}`);
+    l.push(`Frise : allé jusqu'à l'étape ${score.atteinte || '—'}${score.atteinte ? ' — ' + ETAPES[score.atteinte - 1].titre : ''}`);
+    if (etat.audio) l.push(`Durée de l'appel : ${mmss(etat.audio.dureeSec)}${etat.audio.nom ? ` (${etat.audio.nom})` : ''}`);
+    if (pctPros != null) l.push(`Temps de parole : prospect ${pctPros} %, commercial ${100 - pctPros} %`);
+    if (etat.monologue) l.push(`Plus long monologue : ${etat.monologue}`);
+    l.push('');
+    ETAPES.forEach(e => {
+      const s = score.parEtape[e.n];
+      l.push(`${e.n}. ${e.titre} — ${s ? `${s.obtenu}/${s.max}` : '0/0'} (${couleurEtape(e.n).mot})`);
+      CRITERES.filter(c => c.etape === e.n).forEach(c => {
+        const n = etat.notes[c.id];
+        const com = (etat.commentaires[c.id] || '').trim();
+        l.push(`   · ${c.nom} : ${typeof n === 'number' ? `${n} (${LIBELLE_NOTE[n]})` : 'non noté'}${com ? ` — ${com}` : ''}`);
+      });
+    });
+    if (manques.length) {
+      l.push('');
+      l.push('À travailler en priorité :');
+      manques.slice(0, 6).forEach(c => l.push(`   · ${c.nom} — ${c.repere}`));
+    }
+    return l.join('\n');
+  };
+
+  const copier = () => {
+    const txt = compteRendu();
+    const fini = () => { setCopie(true); setTimeout(() => setCopie(false), 2500); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(fini, fini);
+    else fini();
+  };
+
+  const recommencer = () => {
+    if (!window.confirm('Effacer cette analyse et repartir de zéro ?')) return;
+    try { window.localStorage.removeItem(CLE); } catch (_) {}
+    setEtat(vide());
+  };
+
+  return (
+    <>
+      {/* ── 1 · L'enregistrement ───────────────────────────────────────── */}
+      <div className="g3">
+        <section className="card span2">
+          <div className="card-hdr">
+            <h2 className="h2">1 · L'enregistrement</h2>
+            <span className="note">l'audio ne quitte pas ton navigateur</span>
+          </div>
+          <div className={`drop${survol ? ' over' : ''}`}
+               onClick={() => inputRef.current?.click()}
+               onDragOver={(ev) => { ev.preventDefault(); setSurvol(true); }}
+               onDragLeave={() => setSurvol(false)}
+               onDrop={(ev) => { ev.preventDefault(); setSurvol(false); charger(ev.dataTransfer.files?.[0]); }}>
+            <input ref={inputRef} type="file" accept="audio/*,video/mp4,video/webm"
+                   onChange={(ev) => charger(ev.target.files?.[0])} />
+            {etat.audio ? (
+              <>
+                <span className="h3">{etat.audio.nom}</span>
+                <span className="note">
+                  {etat.audio.dureeSec != null
+                    ? `Durée lue dans le fichier : ${mmss(etat.audio.dureeSec)}`
+                    : "Ce fichier ne déclare pas sa durée — saisis-la à la main plus bas si besoin."}
+                </span>
+                <Tag bg={C.softBlue}>Changer de fichier</Tag>
+              </>
+            ) : (
+              <>
+                <span className="h3">Dépose l'audio du rendez-vous</span>
+                <span className="note">mp3, m4a, wav, mp4 — ou clique pour choisir un fichier</span>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <span className="lbl">LE RENDEZ-VOUS</span>
+          <label className="field"><span>Entreprise</span>
+            <input className="k" value={etat.contexte.entreprise}
+                   onChange={(e) => maj({ contexte: { ...etat.contexte, entreprise: e.target.value } })} />
+          </label>
+          <label className="field"><span>Interlocuteur</span>
+            <input className="k" value={etat.contexte.interlocuteur}
+                   onChange={(e) => maj({ contexte: { ...etat.contexte, interlocuteur: e.target.value } })} />
+          </label>
+          <label className="field"><span>Date</span>
+            <input className="k" type="date" value={etat.contexte.date}
+                   onChange={(e) => maj({ contexte: { ...etat.contexte, date: e.target.value } })} />
+          </label>
+        </section>
+      </div>
+
+      {/* ── 2 · L'échange dans son ensemble ───────────────────────────── */}
+      <section className="card">
+        <div className="card-hdr">
+          <h2 className="h2">2 · L'échange dans son ensemble</h2>
+          <span className="note">la durée vient du fichier, le reste se saisit tant que la transcription n'est pas branchée</span>
+        </div>
+        <div className="g4" style={{ marginTop: 4 }}>
+          <Tile label="Durée de l'appel" value={etat.audio ? mmss(etat.audio.dureeSec) : '—'}
+                sub={etat.audio ? 'lue dans le fichier' : 'dépose un audio'} />
+          <Tile label="Le prospect parle" value={pctPros != null ? `${pctPros} %` : '—'}
+                sub={pctPros == null ? 'saisis les deux temps' : pctPros >= 55 ? 'il parle plus que toi, c\'est la cible'
+                     : pctPros >= 45 ? 'à l\'équilibre, vise plus que 55 %' : 'tu parles trop'}>
+            {pctPros != null && (
+              <div style={{ width: '100%', marginTop: 8 }}>
+                <Bar pct={pctPros} color={pctPros >= 55 ? C.green : pctPros >= 45 ? C.amber : C.red} />
+              </div>
+            )}
+          </Tile>
+          <Tile label="Plus long monologue" value={etat.monologue || '—'} sub="le tien, en minutes" />
+          <Tile label="Score Kwala" value={`${score.total}/${SCORE_MAX}`} sub={`${score.pct} % · ${score.notes} critères notés`}>
+            <div style={{ width: '100%', marginTop: 8 }}><Bar pct={score.pct} /></div>
+          </Tile>
+        </div>
+        <div className="g4" style={{ marginTop: 16 }}>
+          <label className="field"><span>Minutes où tu parles</span>
+            <input className="k" inputMode="decimal" value={etat.tpCom} onChange={(e) => maj({ tpCom: e.target.value })} placeholder="ex. 18" />
+          </label>
+          <label className="field"><span>Minutes où il parle</span>
+            <input className="k" inputMode="decimal" value={etat.tpPros} onChange={(e) => maj({ tpPros: e.target.value })} placeholder="ex. 32" />
+          </label>
+          <label className="field"><span>Ton plus long monologue</span>
+            <input className="k" value={etat.monologue} onChange={(e) => maj({ monologue: e.target.value })} placeholder="ex. 4 min 10" />
+          </label>
+          <div className="field"><span>Le critère « temps de parole »</span>
+            {pctPros == null ? <span className="note">Renseigne les deux temps pour que je te propose une note.</span> : (
+              <button className="btn-pill" onClick={() => noter('tempsparole', pctPros >= 55 ? 2 : pctPros >= 45 ? 1 : 0)}>
+                Noter {pctPros >= 55 ? 2 : pctPros >= 45 ? 1 : 0} d'après ces temps
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── 3 · La frise ──────────────────────────────────────────────── */}
+      <section className="card">
+        <div className="card-hdr">
+          <h2 className="h2">3 · Où tu en es dans la frise</h2>
+          <span className="note">
+            {score.atteinte ? `allé jusqu'à l'étape ${score.atteinte} — ${ETAPES[score.atteinte - 1].titre}` : 'aucune étape notée'}
+          </span>
+        </div>
+        <div className="frise">
+          {ETAPES.map(e => {
+            const c = couleurEtape(e.n);
+            const s = score.parEtape[e.n];
+            return (
+              <div key={e.n} className="frise-step" style={{ background: c.fond, color: c.texte }}>
+                <span className="frise-n">ÉTAPE {e.n}</span>
+                <span className="frise-t">{e.court}</span>
+                <span className="frise-s">{s ? `${s.obtenu}/${s.max}` : '0/0'} · {c.mot}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ── 4 · La grille ─────────────────────────────────────────────── */}
+      <section className="card">
+        <div className="card-hdr">
+          <h2 className="h2">4 · La grille d'analyse</h2>
+          <span className="note">0 absent · 1 partiel · 2 maîtrisé — reclique une note pour l'enlever</span>
+        </div>
+        {ETAPES.map(e => {
+          const s = score.parEtape[e.n];
+          const c = couleurEtape(e.n);
+          return (
+            <div key={e.n} style={{ marginTop: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <h3 className="h3" style={{ fontFamily: 'Asap, sans-serif', fontStyle: 'italic', fontWeight: 800, fontSize: 18 }}>
+                  {e.n}. {e.titre}
+                </h3>
+                <Tag bg={c.fond}>{s ? `${s.obtenu}/${s.max}` : '0/0'}</Tag>
+                {e.chapeau && <span className="note" style={{ flexBasis: '100%' }}>{e.chapeau}</span>}
+              </div>
+              {CRITERES.filter(x => x.etape === e.n).map(crit => {
+                const n = etat.notes[crit.id];
+                return (
+                  <div key={crit.id} className="crit">
+                    <div className="seg">
+                      {[0, 1, 2].map(v => (
+                        <button key={v} className={n === v ? 'on' : ''} onClick={() => noter(crit.id, v)}
+                                aria-pressed={n === v} aria-label={`${crit.nom} : ${LIBELLE_NOTE[v]}`}>{v}</button>
+                      ))}
+                    </div>
+                    <div className="crit-txt">
+                      <span className="crit-nom">{crit.nom}</span>
+                      <span className="crit-rep">{crit.repere}</span>
+                      <textarea className="k" rows={1} placeholder="Commentaire, verbatim, moment de l'appel…"
+                                value={etat.commentaires[crit.id] || ''}
+                                onChange={(ev) => commenter(crit.id, ev.target.value)} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+        <div className="btn-row" style={{ marginTop: 20 }}>
+          <button className="btn-pill on" onClick={copier}>{copie ? 'Compte rendu copié' : 'Copier le compte rendu'}</button>
+          <button className="btn-pill" onClick={recommencer}>Nouvelle analyse</button>
+          <span className="note">La grille est gardée dans ce navigateur, rien n'est envoyé dans Airtable.</span>
+        </div>
+      </section>
+
+      {/* ── Ce qui a manqué ──────────────────────────────────────────── */}
+      {manques.length > 0 && (
+        <section className="card-soft" style={{ background: C.softOrange }}>
+          <span className="lbl" style={{ color: C.ink }}>CE QUI A MANQUÉ · {manques.length} CRITÈRE{manques.length > 1 ? 'S' : ''}</span>
+          <ul style={{ margin: '10px 0 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {manques.map(c => (
+              <li key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <Tag bg={etat.notes[c.id] === 0 ? '#F6D4CA' : '#FBE9C9'}>{etat.notes[c.id]}</Tag>
+                <span><b>Étape {c.etape} · {c.nom}</b><br />{c.repere}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* ── La trame, pour mémoire ───────────────────────────────────── */}
+      <section className="card">
+        <div className="card-hdr">
+          <h2 className="h2">La trame Kwala, étape par étape</h2>
+          <a className="link" href={SHEET} target="_blank" rel="noreferrer">Ouvrir la ScoreCard ↗</a>
+        </div>
+        {ETAPES.map(e => (
+          <details key={e.n} className="accord">
+            <summary>{e.n}. {e.titre}</summary>
+            <div className="accord-body">
+              {e.chapeau && <p className="note">{e.chapeau}</p>}
+              {e.sous.map(s => (
+                <div key={s.nom}>
+                  <div className="crit-nom">{s.nom}</div>
+                  <div className="crit-rep">{s.objectif}</div>
+                  {s.points.length > 0 && (
+                    <ul style={{ margin: '6px 0 0 18px', fontSize: 13.5, color: C.muted, lineHeight: 1.5 }}>
+                      {s.points.map((p, i) => <li key={i}>{p}</li>)}
+                    </ul>
+                  )}
+                  {s.questions.length > 0 && (
+                    <ul style={{ margin: '6px 0 0 18px', fontSize: 14, lineHeight: 1.5 }}>
+                      {s.questions.map((q, i) => <li key={i} style={{ fontStyle: 'italic' }}>« {q} »</li>)}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
+        ))}
+      </section>
+
+      {/* ── Pour automatiser ─────────────────────────────────────────── */}
+      <section className="card-soft" style={{ background: C.softBlue }}>
+        <span className="lbl" style={{ color: C.ink }}>CE QU'IL FAUT POUR QUE L'IA FASSE LE TRAVAIL</span>
+        <p style={{ marginTop: 8 }}>
+          La durée se lit dans le fichier, ici, sans rien envoyer nulle part. Le découpage du temps
+          de parole, le plus long monologue et la notation des 23 critères demandent trois choses de
+          plus : une <b>transcription avec séparation des voix</b>, un <b>modèle</b> qui lit la
+          transcription avec la grille, et un endroit où <b>stocker</b> le résultat.
+        </p>
+        <ul style={{ margin: '10px 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <li>La transcription est un service payant à l'heure d'audio, avec une clé à garder côté serveur — jamais dans le navigateur.</li>
+          <li>Le jeton Airtable du tableau de bord est en <b>lecture seule</b> : pour écrire une analyse dans la base, il faudra un jeton d'écriture, donc un autre accès.</li>
+          <li>Un rendez-vous d'une heure, c'est un fichier de plusieurs dizaines de méga-octets : il faut décider où il transite et combien de temps il est conservé. C'est de la donnée personnelle.</li>
+        </ul>
+      </section>
+    </>
+  );
+}

@@ -145,4 +145,5 @@ export const ICONS = {
   production: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
   analyse:    svg(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.3-4.3" /></>),
   formations: svg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9l5 3-5 3z" /></>),
+  appel:      svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>),
 };
