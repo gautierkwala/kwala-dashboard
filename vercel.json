@@ -1,12 +1,11 @@
 {
   "rewrites": [
-    {
-      "source": "/parcours",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/parcours/:chemin*",
-      "destination": "/index.html"
+    { "source": "/parcours", "destination": "/index.html" },
+    { "source": "/parcours/:chemin*", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/bibliotheque.js": {
+      "includeFiles": "contenu/parcours/**"
     }
-  ]
+  }
 }
