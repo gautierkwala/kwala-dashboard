@@ -13,6 +13,7 @@
 // est gardée en local (localStorage) le temps de la remplir.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { upload } from '@vercel/blob/client';
 import { CRITERES, ETAPES, LIBELLE_NOTE, SCORE_MAX } from '../kwala-methode';
 import { parseTranscription, statsTranscription, texteLisible } from '../transcription';
 import { C } from '../theme';
@@ -52,6 +53,7 @@ export default function AnalyseAppel() {
   const [reponse, setReponse] = useState('');
   const [applique, setApplique] = useState(null);
   const [enCours, setEnCours] = useState(false);
+  const [etape, setEtape] = useState('');   // envoi · transcription · analyse
   const [erreur, setErreur] = useState('');
   const [usage, setUsage] = useState(null);
   const inputRef = useRef(null);
@@ -75,13 +77,57 @@ export default function AnalyseAppel() {
     const url = URL.createObjectURL(file);
     const a = new Audio();
     a.preload = 'metadata';
-    a.onloadedmetadata = () => {
-      const d = isFinite(a.duration) ? a.duration : null;
-      maj({ audio: { nom: file.name, dureeSec: d } });
-      URL.revokeObjectURL(url);
-    };
-    a.onerror = () => { maj({ audio: { nom: file.name, dureeSec: null } }); URL.revokeObjectURL(url); };
+    const suite = (d) => { maj({ audio: { nom: file.name, dureeSec: d } }); URL.revokeObjectURL(url); chaine(file); };
+    a.onloadedmetadata = () => suite(isFinite(a.duration) ? a.duration : null);
+    a.onerror = () => suite(null);
     a.src = url;
+  };
+
+  // Le parcours complet, une fois l'audio déposé : envoi au dépôt transitoire,
+  // transcription chez AssemblyAI, puis notation par Claude. Le fichier est
+  // effacé par le serveur dès que la transcription est prête.
+  const chaine = async (file) => {
+    setErreur(''); setApplique(null);
+    try {
+      setEtape('envoi');
+      const blob = await upload(file.name, file, { access: 'public', handleUploadUrl: '/api/blob-upload' });
+
+      setEtape('transcription');
+      const lance = await fetch('/api/transcription', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blobUrl: blob.url }),
+      });
+      const depart = await lance.json();
+      if (!lance.ok) { setErreur(depart.error || `Erreur ${lance.status}`); setEtape(''); return; }
+
+      // Une heure d'audio demande quelques minutes. On interroge toutes les
+      // quatre secondes, et on renonce au bout d'un quart d'heure.
+      const params = `?id=${encodeURIComponent(depart.id)}&blobUrl=${encodeURIComponent(blob.url)}`;
+      for (let essai = 0; essai < 225; essai++) {
+        await new Promise(r => setTimeout(r, 4000));
+        const r = await fetch('/api/transcription' + params);
+        const json = await r.json();
+        if (!r.ok) { setErreur(json.error || `Erreur ${r.status}`); setEtape(''); return; }
+        if (json.statut !== 'completed') continue;
+
+        const tr = {
+          nom: file.name, format: 'srt', cues: json.cues,
+          locuteurs: json.locuteurs || [], lignes: json.cues.length,
+        };
+        const moi = tr.locuteurs[0] || '';
+        maj({ transcription: tr, moi });
+        setEtape('analyse');
+        await analyser(tr, moi);
+        setEtape('');
+        return;
+      }
+      setErreur("La transcription n'est pas revenue au bout d'un quart d'heure. Le fichier est peut-être trop long.");
+      setEtape('');
+    } catch (e) {
+      setErreur(`L'envoi a échoué : ${e.message || e}. En local, le dépôt et la transcription n'existent que sur Vercel.`);
+      setEtape('');
+    }
   };
 
   // La transcription, elle, se lit en texte : rien n'est envoyé non plus.
@@ -143,20 +189,22 @@ export default function AnalyseAppel() {
 
   // L'analyse part sur /api/analyse, qui appelle Claude côté serveur : la clé
   // n'est jamais dans le navigateur. Seul le texte de la transcription voyage.
-  const analyser = async () => {
-    if (!etat.transcription) return;
+  const analyser = async (trArg, moiArg) => {
+    const tr = trArg || etat.transcription;
+    if (!tr) return;
+    const st = statsTranscription(tr, moiArg || etat.moi);
     setEnCours(true); setErreur(''); setApplique(null);
     try {
       const r = await fetch('/api/analyse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          transcription: texteLisible(etat.transcription),
+          transcription: texteLisible(tr),
           contexte: etat.contexte,
           mesures: {
-            duree: duree != null ? mmss(duree) : null,
-            tempsParole: pctLui != null ? `le prospect parle ${pctLui}${'\u00a0'}% du temps` : null,
-            monologue: monologueMoi != null ? mmss(monologueMoi) : null,
+            duree: st?.duree != null ? mmss(st.duree) : (duree != null ? mmss(duree) : null),
+            tempsParole: st?.pctLui != null ? `le prospect parle ${st.pctLui}${'\u00a0'}% du temps` : null,
+            monologue: st?.monologueMoi ? mmss(st.monologueMoi.duree) : null,
           },
         }),
       });
@@ -242,7 +290,21 @@ export default function AnalyseAppel() {
                onDrop={(ev) => { ev.preventDefault(); setSurvol(false); charger(ev.dataTransfer.files?.[0]); }}>
             <input ref={inputRef} type="file" accept="audio/*,video/mp4,video/webm"
                    onChange={(ev) => charger(ev.target.files?.[0])} />
-            {etat.audio ? (
+            {etape ? (
+              <>
+                <span className="h3">
+                  {etape === 'envoi' ? "Envoi du fichier…"
+                    : etape === 'transcription' ? "Transcription en cours…"
+                    : "Claude lit le rendez-vous…"}
+                </span>
+                <span className="note">
+                  {etape === 'transcription'
+                    ? "Compte quelques minutes pour une heure d'audio. Ne ferme pas cet onglet."
+                    : etape === 'envoi' ? "Le fichier part dans le dépôt du projet, le temps d'être transcrit."
+                    : 'Encore une trentaine de secondes.'}
+                </span>
+              </>
+            ) : etat.audio ? (
               <>
                 <span className="h3">{etat.audio.nom}</span>
                 <span className="note">
@@ -250,12 +312,12 @@ export default function AnalyseAppel() {
                     ? `Durée lue dans le fichier : ${mmss(etat.audio.dureeSec)}`
                     : "Ce fichier ne déclare pas sa durée."}
                 </span>
-                <Tag bg={C.softBlue}>Changer d'audio</Tag>
+                <Tag bg={C.softBlue}>Déposer un autre audio</Tag>
               </>
             ) : (
               <>
-                <span className="h3">L'audio</span>
-                <span className="note">mp3, m4a, wav, mp4 — facultatif, il ne sert qu'à donner la durée</span>
+                <span className="h3">Dépose l'audio du rendez-vous</span>
+                <span className="note">mp3, m4a, wav, mp4 — il est transcrit, analysé, puis effacé</span>
               </>
             )}
           </div>
@@ -520,16 +582,17 @@ export default function AnalyseAppel() {
 
       {/* ── Ce qui se passe avec tes données ─────────────────────────── */}
       <section className="card-soft" style={{ background: C.softBlue }}>
-        <span className="lbl" style={{ color: C.ink }}>CE QUI EST AUTOMATIQUE, ET CE QUI NE L'EST PAS</span>
-        <ul style={{ margin: '8px 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <li>La <b>durée</b>, le <b>temps de parole</b> et le <b>plus long monologue</b> se calculent ici, dans le navigateur, à partir des horodatages de la transcription. Aucun service, aucun coût.</li>
-          <li>La <b>notation des 23 critères</b> part chez Claude avec la transcription, et revient commentée. C'est le seul appel vers l'extérieur.</li>
-          <li>La <b>transcription elle-même</b> vient de ton enregistreur. Pour partir d'un audio brut, il faudrait brancher un service de transcription qui sépare les voix — ce n'est pas fait.</li>
-        </ul>
+        <span className="lbl" style={{ color: C.ink }}>OÙ PASSE TON ENREGISTREMENT</span>
+        <ol style={{ margin: '8px 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <li>L'audio part dans le dépôt de ton projet Vercel, le temps d'être lu. Son adresse est imprévisible, et il est <b>effacé dès la transcription terminée</b>.</li>
+          <li>La transcription est faite par AssemblyAI sur ses <b>serveurs européens</b>, avec séparation des voix. Leur documentation indique que l'audio passé par l'Europe ne sert pas à entraîner leurs modèles. Leur copie de la transcription est <b>supprimée dans la foulée</b>.</li>
+          <li>La durée, le temps de parole et le plus long monologue se calculent <b>ici, dans le navigateur</b>, à partir des horodatages. Aucun service, aucun coût.</li>
+          <li>La notation des 23 critères part chez Claude avec le texte, et revient commentée.</li>
+        </ol>
         <p style={{ marginTop: 10 }}>
-          <b>Rien n'est conservé.</b> L'audio ne quitte pas cette page, la transcription ne fait qu'un aller-retour
-          vers le modèle, et l'analyse n'est écrite dans aucune base. La grille tient dans ce navigateur le temps
-          que tu la remplisses : copie le compte rendu avant de fermer si tu veux le garder.
+          <b>Rien n'est conservé.</b> Ni l'audio, ni la transcription, ni l'analyse ne sont écrits dans une base.
+          La grille tient dans ce navigateur le temps que tu la remplisses : copie le compte rendu avant de fermer.
+          Compte environ <b>0,30 € par rendez-vous d'une heure</b>, transcription et notation comprises.
         </p>
       </section>
 
