@@ -518,21 +518,21 @@ export default function AnalyseAppel() {
         ))}
       </section>
 
-      {/* ── Pour automatiser ─────────────────────────────────────────── */}
+      {/* ── Ce qui se passe avec tes données ─────────────────────────── */}
       <section className="card-soft" style={{ background: C.softBlue }}>
-        <span className="lbl" style={{ color: C.ink }}>CE QU'IL FAUT POUR QUE L'IA FASSE LE TRAVAIL</span>
-        <p style={{ marginTop: 8 }}>
-          La durée se lit dans le fichier, ici, sans rien envoyer nulle part. Le découpage du temps
-          de parole, le plus long monologue et la notation des 23 critères demandent trois choses de
-          plus : une <b>transcription avec séparation des voix</b>, un <b>modèle</b> qui lit la
-          transcription avec la grille, et un endroit où <b>stocker</b> le résultat.
-        </p>
-        <ul style={{ margin: '10px 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <li>La transcription est un service payant à l'heure d'audio, avec une clé à garder côté serveur — jamais dans le navigateur.</li>
-          <li>Le jeton Airtable du tableau de bord est en <b>lecture seule</b> : pour écrire une analyse dans la base, il faudra un jeton d'écriture, donc un autre accès.</li>
-          <li>Un rendez-vous d'une heure, c'est un fichier de plusieurs dizaines de méga-octets : il faut décider où il transite et combien de temps il est conservé. C'est de la donnée personnelle.</li>
+        <span className="lbl" style={{ color: C.ink }}>CE QUI EST AUTOMATIQUE, ET CE QUI NE L'EST PAS</span>
+        <ul style={{ margin: '8px 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <li>La <b>durée</b>, le <b>temps de parole</b> et le <b>plus long monologue</b> se calculent ici, dans le navigateur, à partir des horodatages de la transcription. Aucun service, aucun coût.</li>
+          <li>La <b>notation des 23 critères</b> part chez Claude avec la transcription, et revient commentée. C'est le seul appel vers l'extérieur.</li>
+          <li>La <b>transcription elle-même</b> vient de ton enregistreur. Pour partir d'un audio brut, il faudrait brancher un service de transcription qui sépare les voix — ce n'est pas fait.</li>
         </ul>
+        <p style={{ marginTop: 10 }}>
+          <b>Rien n'est conservé.</b> L'audio ne quitte pas cette page, la transcription ne fait qu'un aller-retour
+          vers le modèle, et l'analyse n'est écrite dans aucune base. La grille tient dans ce navigateur le temps
+          que tu la remplisses : copie le compte rendu avant de fermer si tu veux le garder.
+        </p>
       </section>
+
     </>
   );
 }

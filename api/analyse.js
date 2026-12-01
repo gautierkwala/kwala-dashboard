@@ -143,8 +143,9 @@ export default async function handler(req, res) {
     try { analyse = JSON.parse(bloc.text); }
     catch (_) { return res.status(502).json({ error: 'Réponse illisible : le JSON attendu est mal formé.' }); }
 
-    // Rien n'est stocké ici. La conservation des transcriptions et des
-    // analyses se décide côté base, avec une purge à trois mois.
+    // Rien n'est conservé : ni l'audio, qui ne monte jamais jusqu'ici, ni la
+    // transcription, ni l'analyse. La réponse repart au navigateur et cette
+    // fonction n'écrit nulle part — ni base, ni fichier, ni journal.
     return res.status(200).json({
       notes: analyse.notes,
       synthese: analyse.synthese,
