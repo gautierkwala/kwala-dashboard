@@ -1,5 +1,12 @@
 {
   "rewrites": [
-    { "source": "/parcours/:chemin*", "destination": "/index.html" }
+    {
+      "source": "/parcours",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/parcours/:chemin*",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -8,7 +8,9 @@ Le dossier attendu est celui qui contient « Méthode Kwala … .html » et le
 dossier « Méthode Kwala » (l'export Notion « Markdown & CSV », décompressé
 avec ditto pour garder les accents).
 
-Écrit public/parcours/ : un index.json, un fichier par module, et les images.
+Écrit public/parcours/ : un sommaire.json, un fichier par module, et les
+images. Le sommaire ne s'appelle surtout pas index.json : Vercel servirait ce
+fichier à la place de la page quand on ouvre /parcours.
 Les textes ne sont pas réécrits : chaque bloc garde ses mots.
 """
 import os, re, json, html, sys, shutil, unicodedata, urllib.parse
@@ -189,6 +191,6 @@ for titre_module in ORDRE:
     print(f"· {module['titre']} — {index[-1]['chapitres']} chapitres"
           f"{' — vidéo ' + module['video']['titre'] if module['video'] else ' — pas de vidéo'}")
 
-with open(os.path.join(SORTIE, 'index.json'), 'w', encoding='utf-8') as f:
+with open(os.path.join(SORTIE, 'sommaire.json'), 'w', encoding='utf-8') as f:
     json.dump({'modules': index}, f, ensure_ascii=False, indent=1)
 print(f"\n{len(index)} modules écrits dans public/parcours/")

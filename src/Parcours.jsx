@@ -141,7 +141,7 @@ export default function Parcours() {
   const [eval_, setEval] = useState(false);
 
   useEffect(() => {
-    fetch('/parcours/index.json')
+    fetch('/parcours/sommaire.json')
       .then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)))
       .then(setIndex)
       .catch(() => setErreur("Le contenu du parcours n'a pas pu être chargé."));
