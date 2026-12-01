@@ -1,0 +1,46 @@
+{
+ "modules": [
+  {
+   "slug": "les-regles-du-jeu",
+   "titre": "Les règles du jeu",
+   "video": "Les règles du jeu",
+   "chapitres": 7
+  },
+  {
+   "slug": "kick-off-construire-sa-strategie",
+   "titre": "Kick Off - Construire sa stratégie",
+   "video": null,
+   "chapitres": 8
+  },
+  {
+   "slug": "prospection",
+   "titre": "Prospection",
+   "video": "Prospection",
+   "chapitres": 3
+  },
+  {
+   "slug": "challenger-son-prospect-decouverte-et-parler-chiffres",
+   "titre": "Challenger son prospect - Découverte et parler chiffres",
+   "video": "Challenger",
+   "chapitres": 7
+  },
+  {
+   "slug": "co-construire-son-offre",
+   "titre": "Co-construire son offre",
+   "video": "Qualifier",
+   "chapitres": 5
+  },
+  {
+   "slug": "closing-faire-prendre-des-decisions",
+   "titre": "Closing - Faire prendre des décisions",
+   "video": "Closer",
+   "chapitres": 3
+  },
+  {
+   "slug": "gonfler-sa-confiance-commerciale",
+   "titre": "Gonfler sa confiance commerciale",
+   "video": "Confiance",
+   "chapitres": 11
+  }
+ ]
+}

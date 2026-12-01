@@ -204,6 +204,60 @@ export const CSS = `
   .accord[open] summary::before { content: '−'; }
   .accord-body { padding: 0 0 14px 30px; display: flex; flex-direction: column; gap: 12px; }
 
+  /* ── Le Parcours, côté coaché ─────────────────────────────────────────── */
+  .pc { display: flex; min-height: 100vh; }
+  .pc-nav {
+    width: 300px; flex-shrink: 0; background: var(--surface);
+    border-right: 1px solid var(--line); padding: 26px 14px 40px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .pc-main { flex-grow: 1; min-width: 0; padding: 36px 44px 72px; max-width: 920px; }
+  .pc-mod { border-radius: 12px; padding: 8px 12px; cursor: pointer; }
+  .pc-mod:hover { background: var(--ground); }
+  .pc-mod.on { background: var(--ground); }
+  .pc-mod-t { font-size: 14.5px; font-weight: 600; display: flex; gap: 10px; align-items: baseline; }
+  .pc-mod-n { font-size: 11px; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+  .pc-chap { display: block; width: 100%; text-align: left; border: none; background: transparent;
+             font-family: inherit; font-size: 13.5px; color: var(--muted); cursor: pointer;
+             padding: 6px 12px 6px 34px; border-radius: 10px; line-height: 1.35; }
+  .pc-chap:hover { background: var(--ground); color: var(--ink); }
+  .pc-chap.on { background: var(--ink); color: #fff; font-weight: 600; }
+  .pc-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 18px;
+              overflow: hidden; background: var(--ink); }
+  .pc-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  /* Le texte repris de Notion : on le laisse respirer. */
+  .pc-txt { font-size: 16px; line-height: 1.65; }
+  .pc-txt h2 { font-family: Asap, sans-serif; font-style: italic; font-weight: 800; font-size: 24px; margin: 34px 0 10px; }
+  .pc-txt h3 { font-size: 17px; font-weight: 700; margin: 24px 0 6px; }
+  .pc-txt p { margin: 12px 0; }
+  .pc-txt ul, .pc-txt ol { margin: 12px 0 12px 22px; display: flex; flex-direction: column; gap: 6px; }
+  .pc-txt blockquote { margin: 16px 0; padding: 12px 18px; border-left: 3px solid var(--accent);
+                       background: #FBFAF9; border-radius: 0 12px 12px 0; font-style: italic; }
+  .pc-txt img { max-width: 100%; border-radius: 14px; margin: 16px 0; }
+  .pc-txt table { margin: 16px 0; font-size: 14.5px; }
+  .pc-txt td { vertical-align: top; }
+  .pc-txt a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+  .pc-echelle { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pc-echelle button { width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid var(--line);
+                       background: #fff; font: 700 15px 'DM Sans', sans-serif; cursor: pointer; }
+  .pc-echelle button:hover { border-color: var(--ink); }
+  .pc-echelle button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  @media print {
+    .pc-nav, .pc-video, .btn-pill, .btn-row, .no-print { display: none !important; }
+    .pc, .pc-main { display: block; padding: 0; max-width: none; }
+    body { background: #fff; }
+    .card, .card-soft { background: #fff; padding: 0; }
+    .pc-txt { font-size: 11pt; line-height: 1.5; }
+    .pc-txt h2 { font-size: 15pt; margin-top: 18pt; page-break-after: avoid; }
+    .pc-txt h3 { font-size: 12pt; page-break-after: avoid; }
+    .pc-txt blockquote { background: #fff; border-left: 2px solid #999; }
+    .pc-txt img, .pc-txt table, .pc-txt blockquote { page-break-inside: avoid; }
+    a[href]::after { content: ""; }
+  }
+
   @media (max-width: 900px) {
     .app { flex-direction: column; }
     .sb {
@@ -229,6 +283,10 @@ export const CSS = `
     .frise { flex-wrap: wrap; }
     .frise-step { flex: 1 1 42%; }
     .crit { flex-direction: column; gap: 8px; }
+    .pc { flex-direction: column; }
+    .pc-nav { width: auto; height: auto; position: static; border-right: none;
+              border-bottom: 1px solid var(--line); padding: 14px; }
+    .pc-main { padding: 20px 16px 48px; }
   }
   @media (max-width: 560px) {
     .g2, .g3 { grid-template-columns: 1fr; }

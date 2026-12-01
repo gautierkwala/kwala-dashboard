@@ -35,8 +35,8 @@ const ONGLETS = [
   { id: 'analyse',    groupe: 'COACHING',   label: "Analyse d'un RDV", icone: 'appel',
     titre: "Analyse d'un rendez-vous", script: 'la méthode, appliquée',
     lede: "Dépose l'audio, regarde l'échange dans son ensemble, puis passe la trame et la grille Kwala." },
-  { id: 'formations', groupe: 'RESSOURCES', label: 'Formations',  icone: 'formations',
-    titre: 'Formations et OPCO', script: 'ce que l\'audit regardera',
+  { id: 'formations', groupe: 'RESSOURCES', label: 'OPCO et Qualiopi', icone: 'formations',
+    titre: 'OPCO et Qualiopi', script: 'ce que l\'audit regardera',
     lede: 'Les dossiers financés par un OPCO et les pièces que Qualiopi demandera.' },
 ];
 
@@ -64,6 +64,7 @@ export default function App() {
   const [data, setData]               = useState(null);
   const [loading, setLoading]         = useState(true);
   const [trustfolio, setTrustfolio]   = useState(null);
+  const [lienCopie, setLienCopie]     = useState(false);
 
   const isApporteur    = COACHES_APPORTEURS.includes(coach);
   const periodeKey     = getPeriodeKey(granularite, year, month);
@@ -125,6 +126,19 @@ export default function App() {
               ))}
             </div>
           ))}
+          <div className="sb-nav">
+            <p className="sb-grp">LE PARCOURS DES COACHÉS</p>
+            <a className="nv" href="/parcours" target="_blank" rel="noreferrer">
+              {ICONS.formations}Ouvrir le parcours ↗
+            </a>
+            <button className="nv" onClick={() => {
+              const lien = `${window.location.origin}/parcours`;
+              if (navigator.clipboard?.writeText) navigator.clipboard.writeText(lien);
+              setLienCopie(true); setTimeout(() => setLienCopie(false), 2500);
+            }}>
+              {lienCopie ? '✓ Lien copié' : 'Copier le lien à partager'}
+            </button>
+          </div>
           <div className="sb-grow" />
           <p className="sb-foot">
             Chiffres lus dans Airtable, cache de 15 minutes.<br />
