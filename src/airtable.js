@@ -180,12 +180,23 @@ export async function fetchRDVData(periodeKey, precPeriodeKey) {
       const isPipeActif = STATUTS_PIPE.includes(resultat);
 
       // Origines (toutes périodes)
+      //
+      // Chaque origine porte son total d'équipe ET sa ventilation par coach,
+      // dans parCoach. L'onglet Commercial lit l'un ou l'autre selon le coach
+      // sélectionné : sans cette ventilation, l'entonnoir resterait sur toute
+      // l'équipe alors que le reste de la page se filtre.
       if (statut !== 'A venir') {
-        if (!originesMap[origine]) originesMap[origine] = { pris: 0, realises: 0, gagnes: 0, ca: 0 };
-        originesMap[origine].pris++;
+        if (!originesMap[origine]) originesMap[origine] = { pris: 0, realises: 0, gagnes: 0, ca: 0, parCoach: {} };
+        const org = originesMap[origine];
+        if (!org.parCoach[coach]) org.parCoach[coach] = { pris: 0, realises: 0, gagnes: 0, ca: 0 };
+        const orgC = org.parCoach[coach];
+        org.pris++; orgC.pris++;
         if (statut === 'Réalisé') {
-          originesMap[origine].realises++;
-          if (resultat === 'Gagné') { originesMap[origine].gagnes++; originesMap[origine].ca += ca; }
+          org.realises++; orgC.realises++;
+          if (resultat === 'Gagné') {
+            org.gagnes++; org.ca += ca;
+            orgC.gagnes++; orgC.ca += ca;
+          }
         }
       }
 
@@ -211,12 +222,18 @@ export async function fetchRDVData(periodeKey, precPeriodeKey) {
         }
       }
 
-      // Offres — tout-temps
+      // Offres — tout-temps, avec la même ventilation par coach que les origines.
       if (statut === 'Réalisé') {
-        if (!offresMap[offre]) offresMap[offre] = { rdv: 0, gagnes: 0, perdus: 0, ca: 0 };
-        offresMap[offre].rdv++;
-        if (resultat === 'Gagné')  { offresMap[offre].gagnes++; offresMap[offre].ca += ca; }
-        if (resultat === 'Perdu')    offresMap[offre].perdus++;
+        if (!offresMap[offre]) offresMap[offre] = { rdv: 0, gagnes: 0, perdus: 0, ca: 0, parCoach: {} };
+        const off = offresMap[offre];
+        if (!off.parCoach[coach]) off.parCoach[coach] = { rdv: 0, gagnes: 0, perdus: 0, ca: 0 };
+        const offC = off.parCoach[coach];
+        off.rdv++; offC.rdv++;
+        if (resultat === 'Gagné') {
+          off.gagnes++; off.ca += ca;
+          offC.gagnes++; offC.ca += ca;
+        }
+        if (resultat === 'Perdu') { off.perdus++; offC.perdus++; }
       }
 
       // Délai RDV → signature, en jours. null si une des deux dates manque

@@ -136,20 +136,37 @@ export default function Commercial({
     return coach === 'tous' ? data._finAccompagnement : data._finAccompagnement.filter(d => d.coach === coach);
   }, [data, coach]);
 
+  // Origines, offres et deals signés suivent le coach sélectionné, comme le
+  // pipe et les fins d'accompagnement plus haut. Sur « tous » on lit le total
+  // d'équipe ; sur un coach, sa ventilation — calculée dans airtable.js, qui
+  // seul sait à qui revient un deal (RDV fait par, à défaut pris par).
   const origines = useMemo(() => {
     if (!data?._origines) return [];
-    return Object.entries(data._origines).map(([nom, o]) => ({ nom, ...o })).sort((a, b) => b.pris - a.pris);
-  }, [data]);
+    const vide = { pris: 0, realises: 0, gagnes: 0, ca: 0 };
+    return Object.entries(data._origines)
+      .map(([nom, o]) => ({ nom, ...(coach === 'tous' ? o : (o.parCoach?.[coach] || vide)) }))
+      .filter(o => o.pris > 0)   // une origine sans RDV du coach n'a rien à dire
+      .sort((a, b) => b.pris - a.pris);
+  }, [data, coach]);
 
   const offres = useMemo(() => {
     const map = data?._offres || {};
+    const vide = { rdv: 0, gagnes: 0, perdus: 0, ca: 0 };
+    // Les deux offres restent affichées même à zéro : leur absence chez un
+    // coach est une information.
     return ['Equipe', 'Dirigeant'].map(offre => {
-      const o = map[offre] || { rdv: 0, gagnes: 0, perdus: 0, ca: 0 };
+      const brut = map[offre] || vide;
+      const o = coach === 'tous' ? brut : (brut.parCoach?.[coach] || vide);
       const taux   = o.gagnes + o.perdus > 0 ? Math.round((o.gagnes / (o.gagnes + o.perdus)) * 100) : null;
       const panier = o.gagnes > 0 ? Math.round(o.ca / o.gagnes) : 0;
       return { offre, rdv: o.rdv, gagnes: o.gagnes, taux, ca: o.ca, panier };
     });
-  }, [data]);
+  }, [data, coach]);
+
+  const dealsGagnes3mFiltres = useMemo(() => {
+    const deals = data?._dealsGagnes3m || [];
+    return coach === 'tous' ? deals : deals.filter(d => d.coach === coach);
+  }, [data, coach]);
 
   // Cap de l'année : le CA signé des douze mois face à la somme des objectifs
   // mensuels. Calculé sur les lignes brutes, donc indépendant de la période
@@ -286,7 +303,7 @@ export default function Commercial({
                 <tr><th>Entreprise</th><th>Coach</th><th>Offre</th><th className="r">Délai</th><th className="r">CA</th></tr>
               </thead>
               <tbody>
-                {(data?._dealsGagnes3m || []).slice(0, 10).map((d, i) => (
+                {dealsGagnes3mFiltres.slice(0, 10).map((d, i) => (
                   <tr key={i}>
                     <td className="b">{d.entreprise || '—'}</td>
                     <td><CoachDot coach={d.coach} />{d.coach}</td>
@@ -295,7 +312,7 @@ export default function Commercial({
                     <td className="r b">{fmtCA(d.ca)}</td>
                   </tr>
                 ))}
-                {(data?._dealsGagnes3m || []).length === 0 && <Empty cols={5}>Aucun deal signé ces 3 derniers mois</Empty>}
+                {dealsGagnes3mFiltres.length === 0 && <Empty cols={5}>Aucun deal signé ces 3 derniers mois</Empty>}
               </tbody>
             </table>
           </div>
